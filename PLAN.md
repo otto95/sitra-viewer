@@ -26,11 +26,12 @@ GitHub repository: https://github.com/otto95/sitra-viewer
 ## Phase 2: Graph schema from ontology
 
 - [x] Use `docs/ontology_description.md` as the source for entity types, properties, and relationships.
-- [x] Translate the ontology into a Neo4j graph model and Cypher setup, including only the constraints and indexes needed for record identity, search, date filtering, and relationship traversal.
+- [x] Replace `Report` and `SourceGroup` in the Neo4j schema with one `DataRecord` per exact 12-character SITRA control key. Add constraints and indexes for record identity, search, and date filtering.
 - [x] Define how NARA fields map to a canonical Data Record, distinct periodic occurrences, and source-backed entity links. Preserve source grid references alongside verified coordinates.
 - [x] Compare relationships apparent in the source data with those expressible in the ontology. Recommend and document schema modifications wherever a useful relationship cannot be represented; incorporate needed changes before finalizing the schema.
-- [x] Store metadata-inferred associations as possible links, distinct from source-stated relationships, and record the shared metadata supporting each inference. Support promoting a possible link to a definite link while retaining its origin/evidence.
-- [x] Validate a source-shaped sample against Neo4j: repeated periodic sets, source-backed event/unit/location links, material navigation, verified map points, inference evidence, promotion, search, and date filtering. Bulk parsing remains Phase 3.
+- [x] Infer possible links only between records no more than seven calendar days apart that share a resolved unit or specific place. Keep the original evidence and distinguish user-confirmed links from source-stated relationships.
+- [x] Validate Neo4j traversal through source-backed events, units, locations, and all three material types (`Weapon`, `Ammunition`, `Provision`). Verify that repeated periodic occurrences stay separate and that map queries return multiple verified points while excluding ambiguous references.
+- [x] Run all 10 backend tests, including live Neo4j validation with synthetic records for search, date filtering, the seven-day cutoff, and link confirmation.
 
 **Success criteria**
 
@@ -38,7 +39,9 @@ GitHub repository: https://github.com/otto95/sitra-viewer
 - [x] Any schema changes recommended after reviewing the data are documented with their rationale and reflected in the finalized model.
 - [x] A representative sample can be modeled and queried in Neo4j, including source-stated relationships and metadata-inferred possible links; a possible link can be promoted to a definite link without losing its evidence or provenance.
 - [x] The schema supports the required search and date-filter workflows without adding unrelated data concepts.
-- [x] The schema is documented under the docs folder.
+- [x] The schema and run commands are documented in [docs/graph-schema.md](docs/graph-schema.md).
+
+**Handoff:** Phase 2 is complete on `phase-2-canonical-sitra`; it is not merged into `main`. Bulk import, coordinate verification, and API integration remain in Phase 3. Map and network UI integration remain in Phase 4.
 
 ## Phase 3: One-time data ingestion and API
 
