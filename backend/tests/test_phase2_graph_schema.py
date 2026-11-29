@@ -74,20 +74,22 @@ def test_import_command_requires_an_existing_source(
     assert "source file not found" in capsys.readouterr().err
 
 
-def test_import_command_is_scaffolded_separately_from_startup(
+def test_import_command_invokes_loader(
     monkeypatch: pytest.MonkeyPatch, tmp_path, capsys: pytest.CaptureFixture[str]
 ) -> None:
+    from app import import_data
+
     source = tmp_path / "sitra.dat"
     source.write_text("demo source")
     monkeypatch.setattr(sys, "argv", ["import_data", "--source", str(source)])
-
-    with pytest.raises(SystemExit) as exit_info:
-        from app.import_data import main
-
-        main()
-
-    assert exit_info.value.code == 2
-    assert "implemented in Phase 3" in capsys.readouterr().err
+    with (
+        patch.object(GraphDatabase, "driver") as driver,
+        patch.object(import_data, "load_sources", return_value={"records": 0}) as load,
+    ):
+        import_data.main()
+    load.assert_called_once()
+    assert load.call_args.args[:2] == (driver.return_value.__enter__.return_value, [source])
+    assert capsys.readouterr().out.strip() == '{"records": 0}'
 
 
 def test_health_endpoint_function() -> None:
