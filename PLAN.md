@@ -55,7 +55,7 @@ GitHub repository: https://github.com/otto95/sitra-viewer
 **Success criteria**
 
 - [x] Verify the complete source-record load against clean Neo4j: 742,591 rows, 264,089 logical records, 1,271,746 periodic occurrences, and zero skipped rows, with link materialization deferred.
-- [ ] Verify complete inferred-link materialization on the full dataset. The rule is already verified on synthetic fixtures and a real-source sample.
+- [x] Verify complete inferred-link materialization on the full dataset: the importer reported 16,106,651 links, matching the independent Neo4j count.
 - [x] Document API responses and test search, dates, pagination, detail, verified map results, graph traversal, and promotion against live Neo4j.
 - [x] Test search-text capture for all source fields and date handling across supported and invalid inputs.
 - [x] Test known conversions for all four GZDs and exclusion of missing, invalid, and ambiguous references from plotted results.
