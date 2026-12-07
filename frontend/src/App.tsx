@@ -31,10 +31,51 @@ type Detail = { record: RecordNode; periodicSets: PeriodicSet[]; entities: Entit
 type RelatedItem = { record: RecordNode; linkId: string; status: 'possible' | 'definite'; origin: string; evidence: string[]; daysApart?: number; confirmedAt?: string; confirmedBy?: string }
 type MaterialLink = { materialKey: string; kind: string; name?: string; otherRecordIds: string[] }
 type RelatedResponse = { recordId: string; items: RelatedItem[]; materials: MaterialLink[] }
+type OptionItem = { label: string; value: string; kind?: string; service?: string }
 
 const PAGE_SIZE = 50
-const NODE_TYPES = ['Data Record', 'Event', 'Unit', 'Location', 'Material'] as const
-type NodeType = (typeof NODE_TYPES)[number]
+
+type NodeType = 'DataRecord' | 'Event' | 'Unit' | 'Location' | 'Material'
+const NODE_TYPES: { value: NodeType; label: string }[] = [
+  { value: 'DataRecord', label: 'Data Record' },
+  { value: 'Event', label: 'Event / Operation' },
+  { value: 'Unit', label: 'Unit' },
+  { value: 'Location', label: 'Location' },
+  { value: 'Material', label: 'Material' },
+]
+
+type FieldDef = { value: string; label: string; mode: 'text' | 'date' | 'select' | 'autocomplete' }
+const FIELDS: Record<NodeType, FieldDef[]> = {
+  DataRecord: [
+    { value: 'anyText', label: 'Any indexed text', mode: 'text' },
+    { value: 'reportDateFrom', label: 'Report date from', mode: 'date' },
+    { value: 'reportDateTo', label: 'Report date to', mode: 'date' },
+    { value: 'dataType', label: 'Data type (DATAT)', mode: 'select' },
+    { value: 'reportTypeLabel', label: 'Report type', mode: 'autocomplete' },
+    { value: 'force', label: 'Force (FNATL)', mode: 'autocomplete' },
+    { value: 'sourceFile', label: 'Source file', mode: 'select' },
+  ],
+  Event: [
+    { value: 'name', label: 'Operation / event name', mode: 'autocomplete' },
+    { value: 'eventType', label: 'Event type', mode: 'select' },
+    { value: 'opcodLabel', label: 'Operation code label', mode: 'autocomplete' },
+  ],
+  Unit: [
+    { value: 'designation', label: 'Unit designation', mode: 'autocomplete' },
+    { value: 'kind', label: 'Echelon', mode: 'select' },
+    { value: 'service', label: 'Service / nationality', mode: 'select' },
+  ],
+  Location: [
+    { value: 'name', label: 'Location name', mode: 'autocomplete' },
+    { value: 'kind', label: 'Location kind', mode: 'select' },
+  ],
+  Material: [
+    { value: 'name', label: 'Material name', mode: 'autocomplete' },
+    { value: 'kind', label: 'Material kind', mode: 'select' },
+  ],
+}
+
+type Filter = { id: string; nodeType: NodeType; field: string; fieldLabel: string; value: string; label: string }
 
 function asText(value: unknown): string {
   if (value == null) return ''
@@ -50,26 +91,20 @@ function dateLabel(value?: string): string {
   if (Number.isNaN(d.getTime())) return value
   return new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeZone: 'UTC' }).format(d)
 }
-function shortId(id: string): string {
-  return id.trim() || id
-}
-function nodeLabel(node: RecordNode): string {
-  return shortId(node.dataRecordId)
-}
+function shortId(id: string): string { return id.trim() || id }
+function nodeLabel(node: RecordNode): string { return shortId(node.dataRecordId) }
 function mapCenter(points: MapPoint[]): [number, number] {
   if (!points.length) return [16.5, 107.5]
   const lat = points.reduce((s, p) => s + p.latitude, 0) / points.length
   const lng = points.reduce((s, p) => s + p.longitude, 0) / points.length
   return [lat, lng]
 }
+function filterId() { return Math.random().toString(36).slice(2, 10) }
 
 function FitBounds({ points }: { points: MapPoint[] }) {
   const map = useMap()
   useEffect(() => {
-    if (!points.length) {
-      map.setView([16.5, 107.5], 6)
-      return
-    }
+    if (!points.length) { map.setView([16.5, 107.5], 6); return }
     const bounds = L.latLngBounds(points.map((p) => [p.latitude, p.longitude] as [number, number]))
     map.fitBounds(bounds.pad(0.25), { maxZoom: 8, animate: false })
   }, [map, points])
@@ -91,15 +126,10 @@ function Timeline({ items, selectedId, onSelect }: { items: SearchItem[]; select
           const left = ((t - min) / span) * 100
           const selected = item.record.dataRecordId === selectedId
           return (
-            <button
-              key={item.record.dataRecordId}
-              className={`timeline-dot ${selected ? 'selected' : ''}`}
-              style={{ left: `${left}%` }}
+            <button key={item.record.dataRecordId} className={`timeline-dot ${selected ? 'selected' : ''}`} style={{ left: `${left}%` }}
               title={`${dateLabel(item.record.reportDate)} — ${titleFor(item.record)}`}
               aria-label={`Open record ${item.record.dataRecordId} from ${dateLabel(item.record.reportDate)}`}
-              aria-pressed={selected}
-              onClick={() => onSelect(item.record.dataRecordId)}
-            />
+              aria-pressed={selected} onClick={() => onSelect(item.record.dataRecordId)} />
           )
         })}
       </div>
@@ -110,7 +140,6 @@ function Timeline({ items, selectedId, onSelect }: { items: SearchItem[]; select
     </div>
   )
 }
-
 type GraphNode = { id: string; label: string; kind: 'current' | 'record' | 'material'; status?: 'possible' | 'definite'; meta?: string }
 type GraphEdge = { from: string; to: string; label: string; status?: 'possible' | 'definite'; linkId?: string }
 
@@ -263,15 +292,24 @@ function NetworkGraph({
     </div>
   )
 }
+
+function optionLabel(item: OptionItem): string {
+  const extra = [item.kind, item.service].filter(Boolean).join(' · ')
+  return extra ? `${item.label} (${extra})` : item.label
+}
+
 export default function App() {
-  const [nodeType, setNodeType] = useState<NodeType>('Data Record')
-  const [q, setQ] = useState('')
-  const [from, setFrom] = useState('')
-  const [to, setTo] = useState('')
-  const [draftQ, setDraftQ] = useState('')
-  const [draftFrom, setDraftFrom] = useState('')
-  const [draftTo, setDraftTo] = useState('')
+  const [nodeType, setNodeType] = useState<NodeType>('DataRecord')
+  const [field, setField] = useState<string>('anyText')
+  const [textValue, setTextValue] = useState('')
+  const [dateValue, setDateValue] = useState('')
+  const [optionQuery, setOptionQuery] = useState('')
+  const [options, setOptions] = useState<OptionItem[]>([])
+  const [optionsLoading, setOptionsLoading] = useState(false)
+  const [selectedOption, setSelectedOption] = useState<OptionItem | null>(null)
+  const [filters, setFilters] = useState<Filter[]>([])
   const [offset, setOffset] = useState(0)
+
   const [search, setSearch] = useState<SearchResponse | null>(null)
   const [searchLoading, setSearchLoading] = useState(false)
   const [searchError, setSearchError] = useState<string | null>(null)
@@ -282,73 +320,77 @@ export default function App() {
   const [detailError, setDetailError] = useState<string | null>(null)
   const [promoting, setPromoting] = useState<string | null>(null)
 
+  const fields = FIELDS[nodeType]
+  const activeField = fields.find((f) => f.value === field) || fields[0]
+
   useEffect(() => {
-    if (nodeType !== 'Data Record') {
-      setSearch({ items: [], total: 0, offset: 0, limit: PAGE_SIZE })
-      setSearchError(null)
-      setSearchLoading(false)
-      return
-    }
+    setField(FIELDS[nodeType][0].value)
+    setTextValue('')
+    setDateValue('')
+    setOptionQuery('')
+    setSelectedOption(null)
+    setOptions([])
+  }, [nodeType])
+
+  useEffect(() => {
+    setTextValue('')
+    setDateValue('')
+    setOptionQuery('')
+    setSelectedOption(null)
+    setOptions([])
+  }, [field])
+
+  useEffect(() => {
+    if (activeField.mode !== 'select' && activeField.mode !== 'autocomplete') return
+    if (nodeType === 'DataRecord' && (field === 'anyText' || field === 'reportDateFrom' || field === 'reportDateTo')) return
+    const controller = new AbortController()
+    setOptionsLoading(true)
+    const params = new URLSearchParams({ nodeType, field, q: optionQuery, limit: '25' })
+    fetch(`/api/search/options?${params.toString()}`, { signal: controller.signal })
+      .then(async (r) => { if (!r.ok) throw new Error('options'); return r.json() as Promise<{ items: OptionItem[] }> })
+      .then((data) => { setOptions(data.items || []); setOptionsLoading(false) })
+      .catch((err: unknown) => { if ((err as { name?: string }).name === 'AbortError') return; setOptions([]); setOptionsLoading(false) })
+    return () => controller.abort()
+  }, [nodeType, field, optionQuery, activeField.mode])
+
+  useEffect(() => {
     const controller = new AbortController()
     setSearchLoading(true)
     setSearchError(null)
     const params = new URLSearchParams()
-    if (q.trim()) params.set('q', q.trim())
-    if (from) params.set('from', from)
-    if (to) params.set('to', to)
+    for (const f of filters) {
+      if (f.nodeType === 'DataRecord' && f.field === 'anyText') params.set('q', f.value)
+      else if (f.nodeType === 'DataRecord' && f.field === 'reportDateFrom') params.set('from', f.value)
+      else if (f.nodeType === 'DataRecord' && f.field === 'reportDateTo') params.set('to', f.value)
+      else { params.set('nodeType', f.nodeType); params.set('field', f.field); params.set('value', f.value) }
+    }
     params.set('offset', String(offset))
     params.set('limit', String(PAGE_SIZE))
     fetch(`/api/records?${params.toString()}`, { signal: controller.signal })
       .then(async (r) => {
-        if (!r.ok) {
-          const body = await r.json().catch(() => null)
-          throw new Error(body?.detail || `Search failed (${r.status})`)
-        }
+        if (!r.ok) { const body = await r.json().catch(() => null); throw new Error(body?.detail || `Search failed (${r.status})`) }
         return r.json() as Promise<SearchResponse>
       })
-      .then((data) => {
-        setSearch(data)
-        setSearchLoading(false)
-      })
+      .then((data) => { setSearch(data); setSearchLoading(false) })
       .catch((err: unknown) => {
         if ((err as { name?: string }).name === 'AbortError') return
         setSearchError(err instanceof Error ? err.message : 'Search failed')
         setSearchLoading(false)
       })
     return () => controller.abort()
-  }, [nodeType, q, from, to, offset])
+  }, [filters, offset])
 
   useEffect(() => {
-    if (!selectedId) {
-      setDetail(null)
-      setRelated(null)
-      setDetailError(null)
-      return
-    }
+    if (!selectedId) { setDetail(null); setRelated(null); setDetailError(null); return }
     const controller = new AbortController()
     setDetailLoading(true)
     setDetailError(null)
     const id = encodeURIComponent(selectedId)
     Promise.all([
-      fetch(`/api/records/${id}`, { signal: controller.signal }).then(async (r) => {
-        if (!r.ok) throw new Error(r.status === 404 ? 'Record not found.' : `Could not load record (${r.status})`)
-        return r.json() as Promise<Detail>
-      }),
-      fetch(`/api/records/${id}/related`, { signal: controller.signal }).then(async (r) => {
-        if (!r.ok) throw new Error(r.status === 404 ? 'Related records not found.' : `Could not load related records (${r.status})`)
-        return r.json() as Promise<RelatedResponse>
-      }),
-    ])
-      .then(([d, rel]) => {
-        setDetail(d)
-        setRelated(rel)
-        setDetailLoading(false)
-      })
-      .catch((err: unknown) => {
-        if ((err as { name?: string }).name === 'AbortError') return
-        setDetailError(err instanceof Error ? err.message : 'Could not load record')
-        setDetailLoading(false)
-      })
+      fetch(`/api/records/${id}`, { signal: controller.signal }).then(async (r) => { if (!r.ok) throw new Error(r.status === 404 ? 'Record not found.' : `Could not load record (${r.status})`); return r.json() as Promise<Detail> }),
+      fetch(`/api/records/${id}/related`, { signal: controller.signal }).then(async (r) => { if (!r.ok) throw new Error(r.status === 404 ? 'Related records not found.' : `Could not load related records (${r.status})`); return r.json() as Promise<RelatedResponse> }),
+    ]).then(([d, rel]) => { setDetail(d); setRelated(rel); setDetailLoading(false) })
+      .catch((err: unknown) => { if ((err as { name?: string }).name === 'AbortError') return; setDetailError(err instanceof Error ? err.message : 'Could not load record'); setDetailLoading(false) })
     return () => controller.abort()
   }, [selectedId])
 
@@ -356,46 +398,48 @@ export default function App() {
   const total = search?.total ?? 0
   const pagePoints = items.flatMap((item) => item.mapPoints)
 
-  function applySearch(e: React.FormEvent) {
-    e.preventDefault()
+  function addFilter() {
+    const f = activeField
+    let value = ''
+    let label = ''
+    if (f.mode === 'text') { value = textValue.trim(); label = value }
+    else if (f.mode === 'date') { value = dateValue; label = dateValue }
+    else if (f.mode === 'select') { value = selectedOption?.value || optionQuery; label = selectedOption?.label || optionQuery }
+    else { value = selectedOption?.value || ''; label = selectedOption ? optionLabel(selectedOption) : '' }
+    if (!value) return
+    // For autocomplete, require a selected option to avoid guessing.
+    if (f.mode === 'autocomplete' && !selectedOption) return
+    const next: Filter = { id: filterId(), nodeType, field: f.value, fieldLabel: f.label, value, label }
+    setFilters((prev) => {
+      // replace same field to keep simple
+      const without = prev.filter((p) => !(p.nodeType === next.nodeType && p.field === next.field))
+      return [...without, next]
+    })
     setOffset(0)
-    setQ(draftQ)
-    setFrom(draftFrom)
-    setTo(draftTo)
+    setTextValue(''); setDateValue(''); setOptionQuery(''); setSelectedOption(null)
   }
-  function clearSearch() {
-    setDraftQ(''); setDraftFrom(''); setDraftTo('')
-    setQ(''); setFrom(''); setTo(''); setOffset(0)
-  }
+
+  function removeFilter(id: string) { setFilters((prev) => prev.filter((f) => f.id !== id)); setOffset(0) }
+  function clearAll() { setFilters([]); setOffset(0); setTextValue(''); setDateValue(''); setOptionQuery(''); setSelectedOption(null) }
   function openRecord(id: string) {
     setSelectedId(id)
-    window.requestAnimationFrame(() => {
-      document.getElementById('detail-panel')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
-    })
+    window.requestAnimationFrame(() => { document.getElementById('detail-panel')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }) })
   }
   async function promote(linkId: string) {
     setPromoting(linkId)
     try {
       const r = await fetch(`/api/links/${encodeURIComponent(linkId)}/promote`, { method: 'POST' })
-      if (!r.ok) {
-        const body = await r.json().catch(() => null)
-        throw new Error(body?.detail || `Could not promote link (${r.status})`)
-      }
+      if (!r.ok) { const body = await r.json().catch(() => null); throw new Error(body?.detail || `Could not promote link (${r.status})`) }
       if (selectedId) {
         const rel = await fetch(`/api/records/${encodeURIComponent(selectedId)}/related`).then((res) => res.json() as Promise<RelatedResponse>)
         setRelated(rel)
       }
-    } catch (err) {
-      setDetailError(err instanceof Error ? err.message : 'Could not promote link')
-    } finally {
-      setPromoting(null)
-    }
+    } catch (err) { setDetailError(err instanceof Error ? err.message : 'Could not promote link') }
+    finally { setPromoting(null) }
   }
 
-  const hasFilters = q.trim() || from || to
   const canPrev = offset > 0
   const canNext = offset + PAGE_SIZE < total
-  const recordProperties = ['reportDate (from/to)', 'searchText (all indexed fields)', 'dataRecordId', 'reportType / DATAT', 'sourceFiles']
 
   return (
     <div className="app">
@@ -405,9 +449,7 @@ export default function App() {
           <h1>Situation Report Army</h1>
           <p className="masthead-sub">Ground combat operations in Vietnam, 1966–1973. Search records, inspect locations, and trace connections.</p>
         </div>
-        <div className="masthead-mark" aria-hidden="true">
-          <span>SITRA</span>
-        </div>
+        <div className="masthead-mark" aria-hidden="true"><span>SITRA</span></div>
       </header>
 
       <main className="layout">
@@ -418,61 +460,94 @@ export default function App() {
               <h2>Find records</h2>
             </div>
             <div className="result-count" aria-live="polite">
-              <strong>{nodeType === 'Data Record' ? total.toLocaleString() : 0}</strong>
-              <span>{nodeType === 'Data Record' ? (total === 1 ? 'record' : 'records') : 'records'}</span>
+              <strong>{total.toLocaleString()}</strong>
+              <span>{total === 1 ? 'record' : 'records'}</span>
             </div>
           </div>
 
-          <form className="search-form" onSubmit={applySearch}>
+          <div className="search-form">
             <label className="field">
               <span>Node type</span>
-              <select value={nodeType} onChange={(e) => { setNodeType(e.target.value as NodeType); setOffset(0) }}>
-                {NODE_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
+              <select value={nodeType} onChange={(e) => setNodeType(e.target.value as NodeType)}>
+                {NODE_TYPES.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
               </select>
             </label>
 
-            {nodeType === 'Data Record' ? (
-              <>
-                <label className="field field-wide">
-                  <span>Search text (all indexed fields)</span>
-                  <input type="search" value={draftQ} onChange={(e) => setDraftQ(e.target.value)} placeholder="Unit, place, operation, source value…" maxLength={256} />
-                </label>
-                <label className="field">
-                  <span>Report date from</span>
-                  <input type="date" value={draftFrom} onChange={(e) => setDraftFrom(e.target.value)} min="1965-01-01" max="1973-12-31" />
-                </label>
-                <label className="field">
-                  <span>Report date to</span>
-                  <input type="date" value={draftTo} onChange={(e) => setDraftTo(e.target.value)} min="1965-01-01" max="1973-12-31" />
-                </label>
-                <div className="field property-note">
-                  <span>Record properties</span>
-                  <div className="property-chips" aria-label="Available Data Record properties">
-                    {recordProperties.map((p) => <span key={p} className="chip">{p}</span>)}
-                  </div>
+            <label className="field">
+              <span>Property</span>
+              <select value={activeField.value} onChange={(e) => setField(e.target.value)}>
+                {fields.map((f) => <option key={f.value} value={f.value}>{f.label}</option>)}
+              </select>
+            </label>
+
+            {activeField.mode === 'text' && (
+              <label className="field field-wide">
+                <span>Value</span>
+                <input type="search" value={textValue} onChange={(e) => setTextValue(e.target.value)} placeholder="Type a search term…" maxLength={256} />
+              </label>
+            )}
+
+            {activeField.mode === 'date' && (
+              <label className="field field-wide">
+                <span>Value</span>
+                <input type="date" value={dateValue} onChange={(e) => setDateValue(e.target.value)} min="1965-01-01" max="1973-12-31" />
+              </label>
+            )}
+
+            {activeField.mode === 'select' && (
+              <label className="field field-wide">
+                <span>Value {optionsLoading ? '(loading…)' : ''}</span>
+                <select value={selectedOption?.value || ''} onChange={(e) => {
+                  const v = e.target.value
+                  const opt = options.find((o) => o.value === v) || null
+                  setSelectedOption(opt)
+                  setOptionQuery(opt?.label || '')
+                }}>
+                  <option value="">Select a value…</option>
+                  {options.map((o) => <option key={o.value} value={o.value}>{optionLabel(o)}</option>)}
+                </select>
+              </label>
+            )}
+
+            {activeField.mode === 'autocomplete' && (
+              <div className="field field-wide">
+                <label htmlFor="value-input"><span>Value (type to search, then pick)</span></label>
+                <input id="value-input" type="text" value={optionQuery} onChange={(e) => { setOptionQuery(e.target.value); setSelectedOption(null) }}
+                  placeholder={`Search ${activeField.label.toLowerCase()}…`} autoComplete="off" />
+                <div className="suggestions" role="listbox" aria-label="Suggestions">
+                  {optionsLoading && <div className="suggestion muted">Loading suggestions…</div>}
+                  {!optionsLoading && optionQuery.trim() && options.length === 0 && <div className="suggestion muted">No matches. Try a different term.</div>}
+                  {!optionsLoading && options.map((o) => (
+                    <button type="button" key={`${o.value}-${o.label}`} role="option" aria-selected={selectedOption?.value === o.value}
+                      className={`suggestion ${selectedOption?.value === o.value ? 'selected' : ''}`}
+                      onClick={() => { setSelectedOption(o); setOptionQuery(optionLabel(o)) }}>
+                      <span className="suggestion-label">{o.label}</span>
+                      {(o.kind || o.service) && <span className="suggestion-meta">{[o.kind, o.service].filter(Boolean).join(' · ')}</span>}
+                    </button>
+                  ))}
                 </div>
-              </>
-            ) : (
-              <div className="node-hint">
-                <p className="node-hint-title">{nodeType} nodes</p>
-                <p className="muted">{nodeType} records are browsed through Data Record connections. Select <strong>Data Record</strong> to search, then open a record to see its linked {nodeType.toLowerCase()} nodes and materials.</p>
+                {selectedOption && <p className="muted small selected-hint">Selected: {optionLabel(selectedOption)}</p>}
               </div>
             )}
 
             <div className="actions">
-              <button type="submit" className="primary" disabled={nodeType !== 'Data Record'}>Search</button>
-              <button type="button" className="secondary" onClick={clearSearch}>Clear</button>
+              <button type="button" className="primary" onClick={addFilter} disabled={activeField.mode === 'autocomplete' ? !selectedOption : (activeField.mode === 'select' ? !selectedOption : activeField.mode === 'date' ? !dateValue : !textValue.trim())}>Add filter</button>
+              <button type="button" className="secondary" onClick={clearAll}>Clear all</button>
             </div>
-          </form>
-          {hasFilters && nodeType === 'Data Record' && (
-            <p className="active-filters muted small">
-              Active filters: {q.trim() ? <span className="filter-tag">text “{q.trim()}”</span> : null}
-              {from ? <span className="filter-tag">from {from}</span> : null}
-              {to ? <span className="filter-tag">to {to}</span> : null}
-            </p>
-          )}
-        </section>
+          </div>
 
+          {filters.length > 0 && (
+            <div className="active-filters" aria-label="Active filters">
+              {filters.map((f) => (
+                <span key={f.id} className="filter-tag">
+                  <span className="filter-tag-label">{NODE_TYPES.find(n=>n.value===f.nodeType)?.label} · {f.fieldLabel}:</span> {f.label}
+                  <button type="button" className="filter-remove" aria-label={`Remove ${f.fieldLabel} filter`} onClick={() => removeFilter(f.id)}>×</button>
+                </span>
+              ))}
+            </div>
+          )}
+          <p className="muted small hierarchy-note">Hierarchy: Node type → Property → Value. Entity filters (Unit, Location, Material, Event) return Data Records connected in the ontology.</p>
+        </section>
         <section className="panel results" aria-label="Search results">
           <div className="section-head">
             <div>
@@ -491,7 +566,7 @@ export default function App() {
           {!searchLoading && !searchError && items.length === 0 && (
             <div className="state empty">
               <strong>No records found.</strong>
-              <p>{nodeType !== 'Data Record' ? 'Choose Data Record to search the archive.' : hasFilters ? 'Try broader text or a wider date range.' : 'No records are available.'}</p>
+              <p>{filters.length ? 'Try removing a filter or choosing a different value.' : 'No records are available.'}</p>
             </div>
           )}
           <ul className="record-list">

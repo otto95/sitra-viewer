@@ -338,3 +338,44 @@
   .record-card-top { flex-direction: column; align-items: flex-start; }
   .footer { flex-direction: column; }
 }
+
+/* hierarchy search */
+.suggestions {
+  margin-top: 6px;
+  border: 1px solid #D8D2C4;
+  background: #FFFDF9;
+  max-height: 220px;
+  overflow: auto;
+}
+.suggestion {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  padding: 9px 10px;
+  border: none;
+  border-bottom: 1px solid #ECE7DA;
+  background: transparent;
+  text-align: left;
+  font-size: 13px;
+  color: var(--charcoal);
+}
+.suggestion:last-child { border-bottom: none; }
+.suggestion:hover { background: #F5F2E9; }
+.suggestion.selected { background: #EEF2E7; color: var(--field); }
+.suggestion-label { min-width: 0; }
+.suggestion-meta { color: var(--warm); font-size: 11px; white-space: nowrap; }
+.selected-hint { margin-top: 8px; }
+.filter-tag { display: inline-flex; align-items: center; gap: 8px; }
+.filter-tag-label { color: #6A6E64; }
+.filter-remove {
+  border: none;
+  background: transparent;
+  color: #7A6A5A;
+  font-size: 16px;
+  line-height: 1;
+  padding: 0 2px;
+  min-height: 0;
+}
+.filter-remove:hover { color: var(--charcoal); }
+.hierarchy-note { margin-top: 12px; }
