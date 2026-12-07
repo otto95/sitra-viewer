@@ -62,18 +62,19 @@ GitHub repository: https://github.com/otto95/sitra-viewer
 
 ## Phase 4: Explorer experience
 
-- [ ] Build a cohesive responsive interface in `frontend/` with a clear search field, date limits, result count, and readable record list.
-- [ ] Apply the supplied palette: Olive Drab `#556B2F`, Field Green `#3F5940`, Coyote Tan `#B58B5A`, Deep Charcoal `#242820`, Warm Gray `#77766D`, and Parchment `#F3F0E6`.
-- [ ] Plot all verified objective points for each current search result. Selecting a point opens its owning record; unresolved references stay in record details.
-- [ ] Plot results along a timeline by creation date, keeping date filtering consistent with search results.
-- [ ] Provide a record detail view with a network graph of that record and its associated records. Include selectable Weapon, Ammunition, and Provision nodes that lead to other records referencing the same material. Label inferred record links as possible and promoted links as user-confirmed, not source-stated.
-- [ ] Include clear loading, empty, and error states; keep controls and navigation limited to the MVP workflows.
+- [x] Build a cohesive responsive interface in `frontend/` with a clear search field, date limits, result count, and readable record list.
+- [x] Start the search interface with a node-type selector. For Data Record, show property filters (date from/to and all indexed-field text search); other node types are navigated through record connections.
+- [x] Apply the supplied palette: Olive Drab `#556B2F`, Field Green `#3F5940`, Coyote Tan `#B58B5A`, Deep Charcoal `#242820`, Warm Gray `#77766D`, and Parchment `#F3F0E6`.
+- [x] Plot all verified objective points for each current search result. Selecting a point opens its owning record; unresolved references remain in record details.
+- [x] Plot results along a timeline by report date, keeping date filtering consistent with search results.
+- [x] Provide a record detail view with a network graph of that record and its associated records. Material nodes are selectable and show other records referencing the same material. Inferred record links are labeled possible; promotion updates the link to user-confirmed.
+- [x] Include clear loading, empty, and error states; keep controls and navigation limited to the MVP workflows.
 
 **Success criteria**
 
-- [ ] Search terms and date limits update the same result set shown in the list, map, and timeline.
-- [ ] Selecting a result from the list or map opens its details and relationship graph; possible links are labeled, and promoting one changes its displayed status to definite.
-- [ ] The layout remains usable at desktop and narrow/mobile widths, with legible labels, keyboard-accessible controls, and no horizontal overflow.
+- [x] Search terms and date limits update the same result set shown in the list, map, and timeline.
+- [x] Selecting a result from the list or map opens its details and relationship graph; possible links are labeled, and promoting one changes its displayed status to definite.
+- [x] The layout uses responsive breakpoints and keyboard-operable controls with no horizontal overflow in the implemented layout; full visual browser verification remains for Phase 5.
 
 ## Phase 5: Verification and polish
 
