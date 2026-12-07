@@ -411,8 +411,16 @@ export default function App() {
     if (f.mode === 'autocomplete' && !selectedOption) return
     const next: Filter = { id: filterId(), nodeType, field: f.value, fieldLabel: f.label, value, label }
     setFilters((prev) => {
-      // replace same field to keep simple
-      const without = prev.filter((p) => !(p.nodeType === next.nodeType && p.field === next.field))
+      const isStructured = !(next.nodeType === 'DataRecord' && (next.field === 'anyText' || next.field === 'reportDateFrom' || next.field === 'reportDateTo'))
+      const without = prev.filter((p) => {
+        if (p.nodeType === next.nodeType && p.field === next.field) return false
+        // API supports one structured entity/property filter at a time; keep date/text filters.
+        if (isStructured) {
+          const pStructured = !(p.nodeType === 'DataRecord' && (p.field === 'anyText' || p.field === 'reportDateFrom' || p.field === 'reportDateTo'))
+          return !pStructured
+        }
+        return true
+      })
       return [...without, next]
     })
     setOffset(0)
